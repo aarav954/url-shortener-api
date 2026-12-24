@@ -1,4 +1,5 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
+const { connectRedis } = require("./config/redis");
 const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
@@ -24,10 +25,15 @@ app.use("/", urlRouter);
 app.use(notFound);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 3000;
+if (require.main === module) {
+  const PORT = process.env.PORT || 3000;
 
-connectDB().then(() => {
-  app.listen(PORT, () => {
-    console.log(`Server running on port http://localhost:${PORT}`);
+  connectDB().then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server running on port http://localhost:${PORT}`);
+    });
   });
-});
+  connectRedis();
+}
+
+module.exports = app;

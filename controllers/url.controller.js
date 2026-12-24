@@ -2,6 +2,7 @@ const { nanoid } = require('nanoid');
 const Url = require('../models/url.model');
 const trackClick = require("../utils/trackClick");
 const Click = require("../models/click.model");
+const { getCachedUrl, cacheUrl } = require("../utils/urlCache");
 
 const shorten = async (req, res) => {
   const { originalUrl, customAlias, expiresInMinutes } = req.body;
@@ -65,17 +66,31 @@ const shorten = async (req, res) => {
   });
 };
 
+const recordClick = (req, shortCode) => {
+  Url.updateOne({ shortCode }, { $inc: { clicks: 1 } }).catch((err) =>
+    console.error("Click count failed:", err.message)
+  );
+  trackClick(req, shortCode);
+};
+
 const redirect = async (req, res) => {
-  const doc = await Url.findOne({ shortCode: req.params.code });
+  const { code } = req.params;
+
+  const cachedUrl = await getCachedUrl(code);
+  if (cachedUrl) {
+    recordClick(req, code);
+    return res.redirect(cachedUrl);
+  }
+
+  const doc = await Url.findOne({ shortCode: code });
   if (!doc) return res.status(404).json({ error: "Not found" });
 
   if (doc.expiresAt && doc.expiresAt < new Date()) {
     return res.status(410).json({ error: "This link has expired" });
   }
 
-  doc.clicks += 1;
-  await doc.save();
-    trackClick(req, doc.shortCode);
+  await cacheUrl(code, doc.originalUrl, doc.expiresAt);
+  recordClick(req, code);
   res.redirect(doc.originalUrl);
 };
 
