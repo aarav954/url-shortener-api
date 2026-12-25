@@ -8,6 +8,7 @@ const urlRouter = require("./routers/url.router");
 const { notFound, errorHandler } = require("./middlewares/errorHandler");
 const authRouter = require("./routers/auth.router");
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(helmet());
 app.use(cors());
