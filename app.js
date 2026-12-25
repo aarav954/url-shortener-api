@@ -6,6 +6,7 @@ const cors = require("cors");
 const connectDB = require("./config/db");
 const urlRouter = require("./routers/url.router");
 const { notFound, errorHandler } = require("./middlewares/errorHandler");
+const authRouter = require("./routers/auth.router");
 const app = express();
 
 app.use(helmet());
@@ -20,6 +21,7 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
+app.use("/auth", authRouter);
 app.use("/", urlRouter);
 
 app.use(notFound);

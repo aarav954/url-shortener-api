@@ -26,4 +26,13 @@ const cacheUrl = async (code, originalUrl, expiresAt) => {
   }
 };
 
-module.exports = { getCachedUrl, cacheUrl };
+const deleteCachedUrl = async (code) => {
+  try {
+    await redisClient.del(keyFor(code));
+  } catch (err) {
+    console.error("Cache delete failed:", err.message);
+  }
+};
+
+module.exports = { getCachedUrl, cacheUrl, deleteCachedUrl };
+

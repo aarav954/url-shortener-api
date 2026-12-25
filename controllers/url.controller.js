@@ -2,7 +2,7 @@ const { nanoid } = require('nanoid');
 const Url = require('../models/url.model');
 const trackClick = require("../utils/trackClick");
 const Click = require("../models/click.model");
-const { getCachedUrl, cacheUrl } = require("../utils/urlCache");
+const { getCachedUrl, cacheUrl, deleteCachedUrl } = require("../utils/urlCache");
 
 const shorten = async (req, res) => {
   const { originalUrl, customAlias, expiresInMinutes } = req.body;
@@ -24,7 +24,7 @@ const shorten = async (req, res) => {
         error: "Alias must be 3-20 characters: letters, numbers, - or _",
       });
     }
-    const reserved = ["shorten", "health", "stats","analytics"];
+    const reserved = ["shorten", "health", "stats", "analytics", "auth"];
     if (reserved.includes(customAlias.toLowerCase())) {
       return res.status(400).json({ error: "This alias is reserved" });
     }
@@ -37,6 +37,7 @@ const shorten = async (req, res) => {
       shortCode: customAlias,
       isCustom: true,
       expiresAt,
+      owner: req.userId,
     });
     return res.status(201).json({
       shortUrl: `${process.env.BASE_URL}/${customAlias}`,
@@ -49,6 +50,7 @@ const shorten = async (req, res) => {
       originalUrl,
       isCustom: false,
       expiresAt: null,
+      owner: req.userId,
     });
     if (existing) {
       return res.status(200).json({
@@ -59,7 +61,7 @@ const shorten = async (req, res) => {
   }
 
   const shortCode = nanoid(7);
-  await Url.create({ originalUrl, shortCode, expiresAt });
+  await Url.create({ originalUrl, shortCode, expiresAt, owner: req.userId });
   res.status(201).json({
     shortUrl: `${process.env.BASE_URL}/${shortCode}`,
     expiresAt,
@@ -95,7 +97,7 @@ const redirect = async (req, res) => {
 };
 
 const getStats = async (req, res) => {
-  const doc = await Url.findOne({ shortCode: req.params.code });
+const doc = await Url.findOne({ shortCode: req.params.code, owner: req.userId });
   if (!doc) return res.status(404).json({ error: "Not found" });
 
   const expired = doc.expiresAt ? doc.expiresAt < new Date() : false;
@@ -112,7 +114,7 @@ const getStats = async (req, res) => {
   });
 };
 const getAnalytics = async (req, res) => {
-  const doc = await Url.findOne({ shortCode: req.params.code });
+  const doc = await Url.findOne({ shortCode: req.params.code, owner: req.userId });
   if (!doc) return res.status(404).json({ error: "Not found" });
 
   const [result] = await Click.aggregate([
@@ -187,5 +189,21 @@ const getAnalytics = async (req, res) => {
     devices: result.devices,
   });
 };
+const getMyLinks = async (req, res) => {
+  const links = await Url.find({ owner: req.userId })
+    .sort({ createdAt: -1 })
+    .select("-_id shortCode originalUrl clicks expiresAt createdAt");
+  res.json({ links });
+};
 
-module.exports = { shorten, redirect, getStats, getAnalytics };
+const deleteLink = async (req, res) => {
+  const doc = await Url.findOneAndDelete({ shortCode: req.params.code, owner: req.userId });
+  if (!doc) return res.status(404).json({ error: "Not found" });
+
+  await Click.deleteMany({ shortCode: doc.shortCode });
+  await deleteCachedUrl(doc.shortCode);
+  res.json({ message: "Link deleted" });
+};
+
+module.exports = { shorten, redirect, getStats, getAnalytics, getMyLinks, deleteLink };
+
